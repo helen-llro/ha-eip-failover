@@ -1,0 +1,14 @@
+[Unit]
+Description=HA EIP Flask notes app
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/mnt/efs
+
+[Service]
+User=ec2-user
+WorkingDirectory=/home/ec2-user/ha-eip-failover/app
+ExecStart=/usr/bin/python3 app.py
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
