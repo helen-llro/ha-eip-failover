@@ -1,0 +1,4 @@
+Trial 1: 4s
+Trial 2: 4s
+Trial 3: 4s
+Average manual failover downtime: 4s
