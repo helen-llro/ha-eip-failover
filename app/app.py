@@ -28,13 +28,20 @@ PAGE = """
 <ul>{% for n in notes %}<li>{{ n }}</li>{% endfor %}</ul>
 """
 
+
 @app.route("/")
 def index():
     notes = []
     if os.path.exists(NOTES):
         with open(NOTES, encoding="utf-8") as f:
-            notes = [l.strip() for l in f if l.strip()]
-    return render_template_string(PAGE, host=socket.gethostname(), az=get_az(), notes=notes)
+            notes = [line.strip() for line in f if line.strip()]
+
+    return render_template_string(
+        PAGE,
+        host=socket.gethostname(),
+        az=get_az(),
+        notes=notes
+    )
 
 @app.route("/save", methods=["POST"])
 def save():
