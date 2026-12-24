@@ -29,6 +29,6 @@ def lambda_handler(event, context):
     lambda_client.invoke(
         FunctionName=os.environ["FAILOVER_FUNCTION"],
         InvocationType="Event",
-        Payload=json.dumps({}),
+        Payload=json.dumps({"reason": "healthcheck loi 3 lan lien tiep"}),
     )
     return {"healthy": False}
