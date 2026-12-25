@@ -124,3 +124,20 @@ Resources:
                   Payload=json.dumps({"reason": "healthcheck loi 3 lan lien tiep"}),
               )
               return {"healthy": False}
+
+  HealthcheckSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      ScheduleExpression: rate(1 minute)
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt HealthcheckFunction.Arn
+          Id: healthcheck
+
+  HealthcheckPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref HealthcheckFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt HealthcheckSchedule.Arn
