@@ -1,0 +1,349 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  HA Elastic IP failover - VPC, 2 public subnets, security groups, EFS,
+  2 EC2 instances (primary and standby) and an Elastic IP attached to the primary.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: ha-eip
+    Description: Prefix for resource names and value of the Project tag
+  OwnerName:
+    Type: String
+    Description: Value of the Owner tag (your name)
+  MyIp:
+    Type: String
+    Description: Your public IP in CIDR form, used for SSH (example 203.0.113.5/32)
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    ConstraintDescription: Must look like 203.0.113.5/32
+  KeyName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Default: vockey
+    Description: Existing EC2 key pair (Learner Lab provides vockey)
+  InstanceType:
+    Type: String
+    Default: t3.micro
+  RepoUrl:
+    Type: String
+    Default: https://github.com/helen-llro/ha-eip-failover.git
+    Description: Public Git repository that holds the Flask app
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Latest Amazon Linux 2023 AMI
+
+Resources:
+  # ---------------------------------------------------------------- Network
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-vpc"
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerName
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-igw"
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerName
+
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-subnet-public-a"
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerName
+
+  SubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-subnet-public-b"
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerName
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-rtb-public"
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerName
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  SubnetARouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubnetA
+      RouteTableId: !Ref PublicRouteTable
+
+  SubnetBRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubnetB
+      RouteTableId: !Ref PublicRouteTable
+
+  # -------------------------------------------------------- Security groups
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTP from anywhere and SSH from the administrator IP
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref MyIp
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-web-sg"
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerName
+
+  EfsSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow NFS only from the web security group
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 2049
+          ToPort: 2049
+          SourceSecurityGroupId: !Ref WebSecurityGroup
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-efs-sg"
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerName
+
+  # -------------------------------------------------------------------- EFS
+  FileSystem:
+    Type: AWS::EFS::FileSystem
+    Properties:
+      Encrypted: true
+      PerformanceMode: generalPurpose
+      ThroughputMode: bursting
+      FileSystemTags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-efs"
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerName
+
+  MountTargetA:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref FileSystem
+      SubnetId: !Ref SubnetA
+      SecurityGroups:
+        - !Ref EfsSecurityGroup
+
+  MountTargetB:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref FileSystem
+      SubnetId: !Ref SubnetB
+      SecurityGroups:
+        - !Ref EfsSecurityGroup
+
+  # ------------------------------------------------------------ EC2 instances
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: !Ref InstanceType
+        KeyName: !Ref KeyName
+        IamInstanceProfile:
+          Name: LabInstanceProfile
+        SecurityGroupIds:
+          - !Ref WebSecurityGroup
+        MetadataOptions:
+          HttpTokens: required
+          HttpEndpoint: enabled
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -euxo pipefail
+            exec > >(tee -a /var/log/user-data.log) 2>&1
+            echo "===== START EC2 BOOTSTRAP ====="
+
+            dnf install -y amazon-efs-utils git python3 python3-pip nginx
+
+            # Mount EFS with TLS and keep it after reboot
+            mkdir -p /mnt/efs
+            for i in $(seq 1 12); do
+              mount -t efs -o tls ${FileSystem}:/ /mnt/efs && break
+              sleep 10
+            done
+            mountpoint /mnt/efs
+            grep -q "/mnt/efs" /etc/fstab || echo "${FileSystem}:/ /mnt/efs efs _netdev,tls 0 0" >> /etc/fstab
+            chown ec2-user:ec2-user /mnt/efs
+
+            # Get the Flask app
+            sudo -u ec2-user git clone ${RepoUrl} /home/ec2-user/ha-eip-failover
+            cd /home/ec2-user/ha-eip-failover/app
+            sudo -u ec2-user python3 -m venv venv
+            sudo -u ec2-user ./venv/bin/pip install flask
+
+            # systemd service
+            cat > /etc/systemd/system/ha-eip-app.service <<'EOF'
+            [Unit]
+            Description=HA EIP Flask notes app
+            After=network-online.target
+            Wants=network-online.target
+            RequiresMountsFor=/mnt/efs
+
+            [Service]
+            User=ec2-user
+            WorkingDirectory=/home/ec2-user/ha-eip-failover/app
+            ExecStart=/home/ec2-user/ha-eip-failover/app/venv/bin/python app.py
+            Restart=always
+
+            [Install]
+            WantedBy=multi-user.target
+            EOF
+
+            # nginx: port 80 -> Flask on port 5000
+            cat > /etc/nginx/default.d/app.conf <<'EOF'
+            location / {
+                proxy_pass http://127.0.0.1:5000;
+                proxy_set_header Host $host;
+                proxy_set_header X-Real-IP $remote_addr;
+            }
+            EOF
+            nginx -t
+
+            systemctl daemon-reload
+            systemctl enable --now ha-eip-app
+            systemctl enable nginx
+            systemctl restart nginx
+            echo "===== EC2 BOOTSTRAP COMPLETED ====="
+
+  PrimaryInstance:
+    Type: AWS::EC2::Instance
+    DependsOn:
+      - MountTargetA
+      - MountTargetB
+      - PublicRoute
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      SubnetId: !Ref SubnetA
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-primary"
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerName
+
+  StandbyInstance:
+    Type: AWS::EC2::Instance
+    DependsOn:
+      - MountTargetA
+      - MountTargetB
+      - PublicRoute
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      SubnetId: !Ref SubnetB
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-standby"
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerName
+
+  # ------------------------------------------------------------- Elastic IP
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-eip"
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerName
+
+  ElasticIpAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt ElasticIp.AllocationId
+      InstanceId: !Ref PrimaryInstance
+
+Outputs:
+  ElasticIpAllocationId:
+    Description: Allocation ID of the Elastic IP (needed by the failover Lambda)
+    Value: !GetAtt ElasticIp.AllocationId
+  ElasticIpAddress:
+    Description: Public address of the Elastic IP (needed by the health check Lambda)
+    Value: !Ref ElasticIp
+  PrimaryInstanceId:
+    Description: Instance ID of the primary EC2
+    Value: !Ref PrimaryInstance
+  StandbyInstanceId:
+    Description: Instance ID of the standby EC2 (needed by the failover Lambda)
+    Value: !Ref StandbyInstance
+  FileSystemId:
+    Description: EFS file system ID
+    Value: !Ref FileSystem
