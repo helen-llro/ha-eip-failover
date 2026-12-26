@@ -225,8 +225,9 @@ Resources:
 
             # Mount EFS with TLS and keep it after reboot
             mkdir -p /mnt/efs
-            for i in $(seq 1 12); do
+            for i in $(seq 1 60); do
               mount -t efs -o tls ${FileSystem}:/ /mnt/efs && break
+              resolvectl flush-caches || true
               sleep 10
             done
             mountpoint /mnt/efs
