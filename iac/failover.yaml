@@ -141,3 +141,149 @@ Resources:
       Action: lambda:InvokeFunction
       Principal: events.amazonaws.com
       SourceArn: !GetAtt HealthcheckSchedule.Arn
+
+  FailoverMetricFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref FailoverLogGroup
+      FilterName: ha-eip-failover-count
+      FilterPattern: 'FAILOVER_EVENT'
+      MetricTransformations:
+        - MetricNamespace: HA-EIP
+          MetricName: FailoverCount
+          MetricValue: '1'
+          DefaultValue: 0
+
+  HealthcheckMetricFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref HealthcheckLogGroup
+      FilterName: ha-eip-healthcheck-fail
+      FilterPattern: '"that bai"'
+      MetricTransformations:
+        - MetricNamespace: HA-EIP
+          MetricName: HealthcheckFail
+          MetricValue: '1'
+          DefaultValue: 0
+
+  PrimaryStatusAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: ha-eip-primary-status-check
+      AlarmDescription: May primary loi status check
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref PrimaryInstanceId
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: ha-eip-dashboard
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "x": 0,
+              "y": 0,
+              "width": 8,
+              "height": 6,
+              "properties": {
+                "title": "So lan failover",
+                "region": "${AWS::Region}",
+                "stat": "Sum",
+                "period": 60,
+                "view": "timeSeries",
+                "metrics": [
+                  [
+                    "HA-EIP",
+                    "FailoverCount"
+                  ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 8,
+              "y": 0,
+              "width": 8,
+              "height": 6,
+              "properties": {
+                "title": "Healthcheck loi",
+                "region": "${AWS::Region}",
+                "stat": "Sum",
+                "period": 60,
+                "view": "timeSeries",
+                "metrics": [
+                  [
+                    "HA-EIP",
+                    "HealthcheckFail"
+                  ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 16,
+              "y": 0,
+              "width": 8,
+              "height": 6,
+              "properties": {
+                "title": "Lambda Errors",
+                "region": "${AWS::Region}",
+                "stat": "Sum",
+                "period": 60,
+                "view": "timeSeries",
+                "metrics": [
+                  [
+                    "AWS/Lambda",
+                    "Errors",
+                    "FunctionName",
+                    "${HealthcheckFunction}"
+                  ],
+                  [
+                    "AWS/Lambda",
+                    "Errors",
+                    "FunctionName",
+                    "${FailoverFunction}"
+                  ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 0,
+              "y": 6,
+              "width": 8,
+              "height": 6,
+              "properties": {
+                "title": "Trang thai may",
+                "region": "${AWS::Region}",
+                "stat": "Maximum",
+                "period": 60,
+                "view": "timeSeries",
+                "metrics": [
+                  [
+                    "AWS/EC2",
+                    "StatusCheckFailed",
+                    "InstanceId",
+                    "${PrimaryInstanceId}"
+                  ],
+                  [
+                    "AWS/EC2",
+                    "StatusCheckFailed",
+                    "InstanceId",
+                    "${StandbyInstanceId}"
+                  ]
+                ]
+              }
+            }
+          ]
+        }

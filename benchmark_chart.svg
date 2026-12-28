@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330">
+<rect width="100%" height="100%" fill="white"/>
+<text x="30" y="32" font-size="20" font-family="Arial">Average recovery time (seconds)</text>
+<text x="30" y="95" font-size="14" font-family="Arial">Case 1: Stop Primary</text>
+<rect x="260" y="75" width="409.0" height="30" fill="#3978b8"/>
+<text x="679.0" y="96" font-size="14" font-family="Arial">52.8s</text>
+<text x="30" y="173" font-size="14" font-family="Arial">Case 2: Stop Nginx</text>
+<rect x="260" y="153" width="440.0" height="30" fill="#3978b8"/>
+<text x="710.0" y="174" font-size="14" font-family="Arial">56.8s</text>
+<text x="30" y="251" font-size="14" font-family="Arial">Case 3: Reboot Primary</text>
+<rect x="260" y="231" width="147.2" height="30" fill="#3978b8"/>
+<text x="417.2" y="252" font-size="14" font-family="Arial">19.0s</text>
+</svg>

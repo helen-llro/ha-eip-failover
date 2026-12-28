@@ -1,0 +1,12 @@
+case,run,start_time,recovery_time,downtime_seconds,http_status,hostname
+case1-stop-primary,1,2026-12-27 09:23:01,2026-12-27 09:24:08,67,200,ip-10-0-2-144.ec2.internal
+case1-stop-primary,2,2026-12-27 10:54:34,2026-12-27 10:55:09,35,200,ip-10-0-2-144.ec2.internal
+case1-stop-primary,3,2026-12-27 11:10:31,2026-12-27 11:11:06,35,200,ip-10-0-2-144.ec2.internal
+case1-stop-primary,4,2026-12-27 11:17:45,2026-12-27 11:19:09,84,200,ip-10-0-2-144.ec2.internal
+case1-stop-primary,5,2026-12-27 11:27:25,2026-12-27 11:28:08,43,200,ip-10-0-2-144.ec2.internal
+case2-stop-nginx,1,2026-12-27 11:38:14,2026-12-27 11:39:00,46,200,ip-10-0-2-144.ec2.internal
+case2-stop-nginx,2,2026-12-27 11:54:56,2026-12-27 11:55:58,62,200,ip-10-0-2-144.ec2.internal
+case2-stop-nginx,3,2026-12-27 13:39:47,2026-12-27 13:40:57,70,200,ip-10-0-2-144.ec2.internal
+case2-stop-nginx,4,2026-12-27 13:59:47,2026-12-27 14:00:58,71,200,ip-10-0-2-144.ec2.internal
+case2-stop-nginx,5,2026-12-27 14:07:22,2026-12-27 14:07:57,35,200,ip-10-0-2-144.ec2.internal
+case3-reboot-primary,1,2026-12-28 12:54:04,2026-12-28 12:54:23,19,200,ip-10-0-1-195.ec2.internal

@@ -1,39 +1,66 @@
-
 #!/bin/bash
 
-EIP="http://32.201.173.29"
-OUTPUT="failover_measurement.csv"
+EIP="http://3.224.155.190"
+OUTPUT="benchmark_results.csv"
 
-# CSV header
-echo "timestamp,http_status,hostname" > "$OUTPUT"
+CASE_NAME="$1"
+RUN="$2"
 
-echo "Starting measurement..."
+if [ -z "$CASE_NAME" ] || [ -z "$RUN" ]; then
+    echo "Usage: $0 <case-name> <run-number>"
+    exit 1
+fi
 
-while true
-do
+if [ ! -f "$OUTPUT" ]; then
+    echo "case,run,start_time,recovery_time,downtime_seconds,http_status,hostname" > "$OUTPUT"
+fi
+
+echo "Measuring $CASE_NAME - Run $RUN"
+echo "Press Ctrl+C after the website has recovered."
+
+START_TIME=""
+RECOVERY_TIME=""
+LAST_STATUS=""
+HOSTNAME="unknown"
+
+while true; do
+    NOW=$(date +%s)
     TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
 
     BODY=$(mktemp)
+    STATUS=$(curl -sS --max-time 3 -o "$BODY" -w "%{http_code}" "$EIP" 2>/dev/null)
+    RESULT=$?
 
-    HTTP_STATUS=$(curl -sS \
-        --max-time 3 \
-        -o "$BODY" \
-        -w "%{http_code}" \
-        "$EIP")
-
-    if [ $? -ne 0 ]; then
-        HTTP_STATUS="000"
+    if [ "$RESULT" -ne 0 ]; then
+        STATUS="000"
     fi
 
-    HOSTNAME=$(grep -o 'server=[^< ]*' "$BODY" | head -n 1 | cut -d= -f2)
+    if [ "$STATUS" = "200" ]; then
+        HOSTNAME=$(grep -o 'Hostname: <b>[^<]*' "$BODY" | sed 's/.*<b>//' | head -n 1)
+        [ -z "$HOSTNAME" ] && HOSTNAME="unknown"
 
-    if [ -z "$HOSTNAME" ]; then
-        HOSTNAME="unknown"
+        if [ -n "$START_TIME" ]; then
+            RECOVERY_TIME="$NOW"
+            DOWNTIME=$(python3 -c "print(round($RECOVERY_TIME - $START_TIME, 2))")
+
+            echo "$CASE_NAME,$RUN,$START_TIMESTAMP,$TIMESTAMP,$DOWNTIME,$STATUS,$HOSTNAME" >> "$OUTPUT"
+
+            echo "Recovery detected!"
+            echo "Downtime: ${DOWNTIME} seconds"
+            echo "Hostname: $HOSTNAME"
+            break
+        fi
+    else
+        if [ -z "$START_TIME" ]; then
+            START_TIME="$NOW"
+            START_TIMESTAMP="$TIMESTAMP"
+            echo "Outage detected at $TIMESTAMP (HTTP $STATUS)"
+        fi
     fi
 
-    echo "$TIMESTAMP,$HTTP_STATUS,$HOSTNAME" >> "$OUTPUT"
-
+    echo "$TIMESTAMP,$STATUS,$HOSTNAME"
     rm -f "$BODY"
-
     sleep 1
 done
+
+echo "Result saved to $OUTPUT"
