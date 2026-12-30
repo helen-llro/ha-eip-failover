@@ -1,10 +1,19 @@
 # Hướng phát triển
 
+## Cải tiến cần làm trước: kiểm tra standby trước khi chuyển IP
+
+Test Case 6 ngày 29/12 cho thấy khi cả hai máy đều tắt, hệ thống vẫn chuyển Elastic IP sang standby.
+
+Đề xuất: hàm failover kiểm tra standby trước, nếu standby không khỏe thì giữ nguyên IP và gửi cảnh báo cho quản trị viên.
+
 ## Phase 2: bổ sung database active-standby
 
 Hiện tại hệ thống chuyển được Elastic IP và dùng chung dữ liệu qua EFS. Ứng dụng chưa có database, ghi chú được lưu trong một file trên EFS.
 
-Ở Phase 2, nhóm đề xuất thêm database theo mô hình active-standby: database chính nhận ghi và sao chép sang database dự phòng. Khi failover, bản dự phòng được nâng lên làm chính trước khi phục vụ. Có thể tự cài trên 2 máy EC2 hoặc dùng Amazon RDS Multi-AZ để AWS lo phần sao chép và chuyển đổi.
+Ở Phase 2, nhóm đề xuất thêm database theo mô hình active-standby: database chính nhận ghi và sao chép sang database dự phòng. Khi failover, bản dự phòng được nâng lên làm chính trước khi phục vụ. Có hai cách:
+
+- **Tự cài trên 2 máy EC2:** nhóm phải tự cấu hình sao chép và bước nâng database dự phòng lên làm chính.
+- **Amazon RDS Multi-AZ:** AWS lo phần sao chép và chuyển đổi database, độc lập với việc chuyển Elastic IP; ứng dụng kết nối qua endpoint của RDS.
 
 Các vấn đề cần xử lý:
 
